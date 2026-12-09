@@ -1,21 +1,21 @@
 #[macro_export]
 macro_rules! ok {
     ($($arg:tt)*) => {
-        print!("[ \x1b[32mOK\x1b[0m ] {}\n", format_args!($($arg)*));
+        print!("[ \x1b[32mOK\x1b[0m ] {}\n", format_args!($($arg)*))
     };
 }
 
 #[macro_export]
 macro_rules! info {
     ($($arg:tt)*) => {
-        print!("[ \x1b[35mINFO\x1b[0m ] {}\n", format_args!($($arg)*));
+        print!("[ \x1b[35mINFO\x1b[0m ] {}\n", format_args!($($arg)*))
     };
 }
 
 #[macro_export]
 macro_rules! error {
     ($($arg:tt)*) => {
-        print!("[ \x1b[31mERROR\x1b[0m ] {}\n", format_args!($($arg)*));
+        print!("[ \x1b[31mERROR\x1b[0m ] {}\n", format_args!($($arg)*))
     };
 }
 
