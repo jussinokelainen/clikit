@@ -1,0 +1,22 @@
+[
+  {
+    "title": "macro print colors",
+    "content": "somehow maybe make a way to set the colors of error, ok and info macros inside the program that uses them instead of hardcoded ones",
+    "time": 1796809019,
+    "priority": 8,
+    "tag": "NONE",
+    "file": "NO_FILE",
+    "line": 1,
+    "done": false
+  },
+  {
+    "title": "flagger impl",
+    "content": "add impl functions to flagset to add flags and valueflags etc",
+    "time": 1797014857,
+    "priority": 15,
+    "tag": "NONE",
+    "file": "NO_FILE",
+    "line": 1,
+    "done": false
+  }
+]

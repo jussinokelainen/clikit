@@ -17,14 +17,13 @@ pub enum FlaggerError {
 ///
 /// Optional flags will take the argument after them as it's value unless they are
 /// the last argument, or the argument after them is another flag (starts with '-')
-#[derive(PartialEq)]
+#[derive(PartialEq, Debug)]
 pub struct Flagset {
     pub flags: Option<Vec<&'static str>>,
     pub value_flags: Option<Vec<&'static str>>,
     pub opt_flags: Option<Vec<&'static str>>,
 }
 
-#[allow(dead_code)]
 impl Flagset {
     pub fn new_empty() -> Self {
         Self {
@@ -32,6 +31,16 @@ impl Flagset {
             value_flags: None,
             opt_flags: None,
         }
+    }
+
+    pub fn add_flags(&mut self, new_flags: &'static [&str]) {
+        self.flags.get_or_insert_default().extend(new_flags);
+    }
+    pub fn add_value_flags(&mut self, new_flags: &'static [&str]) {
+        self.value_flags.get_or_insert_default().extend(new_flags);
+    }
+    pub fn add_opt_flags(&mut self, new_flags: &'static [&str]) {
+        self.opt_flags.get_or_insert_default().extend(new_flags);
     }
 }
 
@@ -45,7 +54,6 @@ pub struct Arguments {
     pub normal_str: Option<Vec<String>>,
 }
 
-#[allow(dead_code)]
 impl Arguments {
     fn new_empty() -> Self {
         Self {
@@ -470,5 +478,22 @@ mod tests {
     fn multibyte_characters_in_a_dash_cluster_do_not_break_the_parsing() {
         let parsed = parse_args(Flagset::new_empty(), Some(&["-ääää=x"]));
         assert!(parsed.is_ok());
+    }
+
+    #[test]
+    fn flagset_add_flags() {
+        let wanted = Flagset {
+            flags: Some(vec!["foo", "a"]),
+            value_flags: Some(vec!["bar", "b"]),
+            opt_flags: Some(vec!["baz", "bat", "c"]),
+        };
+
+        let mut flags = Flagset::new_empty();
+        flags.add_flags(&["foo"]);
+        flags.add_flags(&["a"]);
+        flags.add_value_flags(&["bar", "b"]);
+        flags.add_opt_flags(&["baz", "bat"]);
+        flags.add_opt_flags(&["c"]);
+        assert_eq!(flags, wanted)
     }
 }
