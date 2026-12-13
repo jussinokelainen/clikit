@@ -19,6 +19,13 @@ macro_rules! error {
     };
 }
 
+#[macro_export]
+macro_rules! warn {
+    ($($arg:tt)*) => {
+        print!("[ \x1b[33mWARN\x1b[0m ] {}\n", format_args!($($arg)*))
+    };
+}
+
 #[cfg(test)]
 mod test {
     #[test]
@@ -41,6 +48,14 @@ mod test {
     fn test_error() {
         println!("=================");
         error!("number: {}", 11);
+        println!("=================");
+        // assert_eq!(true, false)
+    }
+
+    #[test]
+    fn test_warn() {
+        println!("=================");
+        warn!("number: {}", 11);
         println!("=================");
         // assert_eq!(true, false)
     }
