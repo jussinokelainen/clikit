@@ -8,7 +8,7 @@ pub enum FlaggerError {
     #[error("This flag does not take a value: {0}")]
     NotValueFlag(String),
 
-    #[error("This flag requires a value: {0}")]
+    #[error("This flag is required: {0}")]
     MissingFlag(String),
 }
 
