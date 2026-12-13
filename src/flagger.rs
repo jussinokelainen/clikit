@@ -7,6 +7,9 @@ pub enum FlaggerError {
 
     #[error("This flag does not take a value: {0}")]
     NotValueFlag(String),
+
+    #[error("This flag requires a value: {0}")]
+    MissingFlag(String),
 }
 
 /// A struct to pass valid flags to the parser.
@@ -62,6 +65,57 @@ impl Arguments {
             normal_str: None,
         }
     }
+
+    /// Returns true when any of the given flag names was used as a plain flag.
+    ///
+    /// ```
+    /// # use clikit::flagger::{parse_args, Arguments, Flagset};
+    /// let args = parse_args(Flagset::new_empty(), Some(&["--help"])).unwrap();
+    /// assert!(args.flag_used(&["h", "help"]));
+    /// assert!(!args.flag_used(&["verbose"]));
+    /// ```
+    pub fn flag_used(&self, names: &[&str]) -> bool {
+        self.flags
+            .as_ref()
+            .is_some_and(|flags| flags.iter().any(|flag| names.contains(&flag.as_str())))
+    }
+
+    /// Returns the value that was given to any of the given flag names.
+    ///
+    /// When the same flag was used multiple times, the value of the last one
+    /// is returned. `None` means that the flag was not used at all, use
+    /// [`Arguments::flag_opt_value`] for flags that can also be used without
+    /// a value.
+    pub fn flag_value(&self, names: &[&str]) -> Option<String> {
+        self.value_flags.as_ref().and_then(|value_flags| {
+            value_flags
+                .iter()
+                .rev()
+                .find(|(flag, _)| names.contains(&flag.as_str()))
+                .map(|(_, value)| value.clone())
+        })
+    }
+
+    /// Returns the state of a flag that can be used with or without a value:
+    ///
+    /// * `None` - the flag was not used
+    /// * `Some(None)` - the flag was used without a value
+    /// * `Some(Some(value))` - the flag was used with a value
+    pub fn flag_opt_value(&self, names: &[&str]) -> Option<Option<String>> {
+        if let Some(value) = self.flag_value(names) {
+            Some(Some(value))
+        } else if self.flag_used(names) {
+            Some(None)
+        } else {
+            None
+        }
+    }
+
+    /// Returns the plain arguments, the ones that were not flags or values of
+    /// flags, in the order they were given in.
+    pub fn positionals(&self) -> Vec<String> {
+        self.normal_str.clone().unwrap_or_default()
+    }
 }
 
 /// A function to parse arguments, returns them as a struct with separate vectors
@@ -74,6 +128,9 @@ impl Arguments {
 /// as normal boolean-style flags
 ///
 /// Returns a Result<Arguments> which is an error type if there was invalid flags
+///
+/// See [`FlagParse`] for a way of turning the parsed arguments into a struct
+/// with one field per flag.
 pub fn parse_args(input: Flagset, custom_args: Option<&[&str]>) -> Result<Arguments, FlaggerError> {
     let mut only_parse_as_normal = false;
     let input_args = match custom_args {
@@ -236,6 +293,65 @@ pub fn parse_args(input: Flagset, custom_args: Option<&[&str]>) -> Result<Argume
     }
 
     Ok(flags)
+}
+
+/// A struct that can be built from parsed command line arguments.
+///
+/// The trait is meant to be implemented with `#[derive(FlagParse)]`, where
+/// every field of the struct stands for one flag
+///
+/// ```
+/// use clikit::FlagParse;
+///
+/// #[derive(FlagParse, Debug)]
+/// struct Args {
+///     #[flag(short = 'h', long = "help")]
+///     help: bool,
+///
+///     #[flag(short = 'v', long = "verbose")]
+///     verbose: bool,
+///
+///     #[flag(short = 'o', long = "output")]
+///     output: Option<String>,
+///
+///     #[flag(long = "color", optional_value)]
+///     color: Option<Option<String>>,
+///
+///     #[positional]
+///     files: Vec<String>,
+/// }
+///
+/// let args = Args::parse_from(&["-v", "--output=out.txt", "a.txt", "--color"]).unwrap();
+///
+/// assert!(args.verbose);
+/// assert!(!args.help);
+/// assert_eq!(args.output.as_deref(), Some("out.txt"));
+/// assert_eq!(args.color, Some(None));
+/// assert_eq!(args.files, vec!["a.txt"]);
+/// ```
+pub trait FlagParse: Sized {
+    /// The flags that this struct accepts, they are the valid arguments of
+    /// [`parse_args`].
+    fn flagset() -> Flagset;
+
+    /// Builds the struct from arguments that were already parsed.
+    fn from_args(args: &Arguments) -> Result<Self, FlaggerError>;
+
+    /// Parses the arguments of the current process into the struct.
+    ///
+    /// The flag names of the struct decide which arguments are valid, unknown
+    /// flags are an error.
+    fn parse() -> Result<Self, FlaggerError> {
+        let args = parse_args(Self::flagset(), None)?;
+        Self::from_args(&args)
+    }
+
+    /// Parses the given arguments into the struct instead of using the ones
+    /// of the current process.
+    fn parse_from(args: &[&str]) -> Result<Self, FlaggerError> {
+        let args = parse_args(Self::flagset(), Some(args))?;
+        Self::from_args(&args)
+    }
 }
 
 #[cfg(test)]
@@ -495,5 +611,37 @@ mod tests {
         flags.add_opt_flags(&["baz", "bat"]);
         flags.add_opt_flags(&["c"]);
         assert_eq!(flags, wanted)
+    }
+
+    #[test]
+    fn flag_used_and_flag_value() {
+        let parsed = parse_args(cli(), Some(&["-h", "--bar", "arvo", "teksti"])).unwrap();
+
+        assert!(parsed.flag_used(&["h", "help"]));
+        assert!(!parsed.flag_used(&["foo"]));
+
+        assert_eq!(parsed.flag_value(&["bar"]).as_deref(), Some("arvo"));
+        assert_eq!(parsed.flag_value(&["baz"]), None);
+
+        assert_eq!(parsed.flag_opt_value(&["baz"]), None);
+        assert_eq!(parsed.positionals(), vec!["teksti".to_string()]);
+    }
+
+    #[test]
+    fn flag_value_returns_the_value_of_the_last_use() {
+        let parsed = parse_args(cli(), Some(&["--bar", "1", "--bar", "2"])).unwrap();
+        assert_eq!(parsed.flag_value(&["bar"]).as_deref(), Some("2"));
+    }
+
+    #[test]
+    fn flag_opt_value_tells_values_and_plain_usage_apart() {
+        let with_value = parse_args(cli(), Some(&["--baz=foo"])).unwrap();
+        assert_eq!(
+            with_value.flag_opt_value(&["baz"]),
+            Some(Some("foo".to_string()))
+        );
+
+        let without_value = parse_args(cli(), Some(&["--baz"])).unwrap();
+        assert_eq!(without_value.flag_opt_value(&["baz"]), Some(None));
     }
 }
